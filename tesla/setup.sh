@@ -8,13 +8,18 @@ RED=https://sammvonna.github.io/tesla/callback
 val(){ grep -o "\"$1\":\"[^\"]*\"" | head -1 | cut -d'"' -f4; }
 read -r -p "Client ID: " CID
 read -r -s -p "Client Secret (je ziet niets tijdens het plakken): " CS; echo
-PT=$(curl -s -X POST "$TOK" -d grant_type=client_credentials -d client_id="$CID" -d client_secret="$CS" -d "scope=openid vehicle_device_data" -d audience="$AUD" | val access_token)
-[ -n "$PT" ] || { echo "Client ID of Secret klopt niet."; exit 1; }
+CID=$(printf %s "$CID" | tr -d '[:space:]'); CS=$(printf %s "$CS" | tr -d '[:space:]')
+echo "(Secret ontvangen: ${#CS} tekens)"
+PR=$(curl -s -X POST "$TOK" --data-urlencode grant_type=client_credentials --data-urlencode client_id="$CID" --data-urlencode client_secret="$CS" --data-urlencode "scope=openid vehicle_device_data" --data-urlencode audience="$AUD")
+PT=$(printf %s "$PR" | val access_token)
+[ -n "$PT" ] || { echo "Tesla weigert de Client ID of het Secret. Antwoord van Tesla:"; printf %s "$PR" | head -c 400; echo; exit 1; }
 echo "Registreren bij Tesla..."; curl -s -X POST "$AUD/api/1/partner_accounts" -H "Authorization: Bearer $PT" -H 'Content-Type: application/json' -d '{"domain":"sammvonna.github.io"}' | head -c 300; echo
 open "https://auth.tesla.com/oauth2/v3/authorize?response_type=code&client_id=$CID&redirect_uri=https%3A%2F%2Fsammvonna.github.io%2Ftesla%2Fcallback&scope=openid%20offline_access%20vehicle_device_data&state=samm&prompt_missing_scopes=true"
 read -r -p "Log in bij Tesla in je browser en plak hier de code van de pagina: " CODE
-RT=$(curl -s -X POST "$TOK" -d grant_type=authorization_code -d client_id="$CID" -d client_secret="$CS" -d code="$CODE" -d audience="$AUD" -d redirect_uri="$RED" | val refresh_token)
-[ -n "$RT" ] || { echo "Inloggen mislukt, probeer het opnieuw."; exit 1; }
+CODE=$(printf %s "$CODE" | tr -d '[:space:]')
+RR=$(curl -s -X POST "$TOK" --data-urlencode grant_type=authorization_code --data-urlencode client_id="$CID" --data-urlencode client_secret="$CS" --data-urlencode code="$CODE" --data-urlencode audience="$AUD" --data-urlencode redirect_uri="$RED")
+RT=$(printf %s "$RR" | val refresh_token)
+[ -n "$RT" ] || { echo "Inloggen mislukt. Antwoord van Tesla:"; printf %s "$RR" | head -c 400; echo; exit 1; }
 umask 077
 printf 'CID=%q\n' "$CID" > "$D/tesla.env"; printf '%s' "$RT" > "$D/tesla.refresh"
 cat > "$D/tesla.sh" <<'EOF'
